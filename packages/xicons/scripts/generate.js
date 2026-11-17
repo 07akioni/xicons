@@ -152,6 +152,33 @@ async function generateIndex(names, indexExt, componentExt, outPath) {
 }
 
 async function generateAsyncIndex(names, indexExt, componentExt, outPath) {
+  if (FOR_SITE) {
+    const loaders = []
+    const batchSize = 4
+    for (let start = 0; start < names.length; start += batchSize) {
+      const batchNames = names.slice(start, start + batchSize)
+      const batchName = `batch-${start / batchSize}`
+      await fs.writeFile(
+        path.resolve(outPath, `${batchName}${indexExt}`),
+        batchNames
+          .map(
+            (name) => `export { default as ${name} } from './${name}${componentExt}'`
+          )
+          .join('\n') + '\n'
+      )
+      loaders.push(
+        ...batchNames.map(
+          (name) =>
+            `export const ${name} = () => import('./${batchName}').then(icons => icons.${name})`
+        )
+      )
+    }
+    await fs.writeFile(
+      path.resolve(outPath, `async-index${indexExt}`),
+      loaders.join('\n') + '\n'
+    )
+    return
+  }
   const asyncExportStmts =
     names
       .map((n) => `export const ${n} = () => import('./${n}${componentExt}')`)
@@ -300,7 +327,7 @@ async function generateVue3(icons, names, basePath) {
     target: 'ES6',
     lib: ['ESNext', 'DOM'],
     types: [], // ignore @types/react, which causes error
-    declaration: true
+    declaration: !FOR_SITE
   }
   // tsc to vue3
   if (!FOR_SITE) {
